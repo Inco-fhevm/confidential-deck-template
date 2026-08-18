@@ -130,6 +130,42 @@ describe("ConfidentialDeck examples (Inco covalidator)", function () {
     expect(await raffle.read.entrantCount()).to.equal(0n);
   });
 
+  it("Raffle: draw() requires the exact shuffle fee, rejecting overpayment", async function () {
+    const price = parseEther("0.02");
+    const [, ...rest] = wallets;
+    const players = rest.slice(0, 3);
+    const raffle = await hre.viem.deployContract("Raffle", [price, 3]);
+
+    for (const w of players) {
+      await tx((await at("Raffle", raffle.address, w)).write.enter([], { value: price, account: w.account }));
+    }
+    const n = Number(await raffle.read.entrantCount());
+    expect(n).to.equal(3);
+
+    const fee = (await raffle.read.deckFee([n])) as bigint;
+
+    // Overpaying the shuffle fee must revert; the contract has no
+    // receive/fallback/withdraw to return stranded excess ETH.
+    let reverted = false;
+    let reason = "";
+    try {
+      await (await at("Raffle", raffle.address, players[0])).write.draw([], {
+        value: fee + 1n,
+        account: players[0].account,
+      });
+    } catch (e: any) {
+      reverted = true;
+      reason = e.shortMessage || e.message || "";
+    }
+    expect(reverted, "draw() should revert on overpayment").to.equal(true);
+    expect(reason).to.include("shuffle fee");
+
+    // Paying the exact fee must clear the fee check (state still Selling
+    // afterwards confirms the require above never let the call through).
+    await tx((await at("Raffle", raffle.address, players[0])).write.draw([], { value: fee, account: players[0].account }));
+    expect(Number(await raffle.read.state())).to.equal(1); // Drawing
+  });
+
   // Mafia
   it("Mafia: each player privately learns only their own role", async function () {
     const [, p1, p2, p3] = wallets;
