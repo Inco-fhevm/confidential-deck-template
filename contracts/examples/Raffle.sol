@@ -45,7 +45,7 @@ contract Raffle is ConfidentialDeck {
         require(state == State.Selling, "already drawn");
         uint16 n = uint16(entrants.length);
         require(n >= minEntrants, "not enough entrants");
-        require(msg.value >= deckFee(n), "shuffle fee");
+        require(msg.value == deckFee(n), "shuffle fee");
 
         _newShuffledDeck(n); // KIT: shuffle tickets 1..n
         winningTicket = _draw(); // KIT: top card wins, still hidden
